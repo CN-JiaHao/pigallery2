@@ -535,9 +535,11 @@ export class GalleryGridComponent
    * Browser back or forward to this page: scrolls to its last scroll position.
    * The grid has the height of all its lines from the start, so it can scroll there right away.
    * Runs after every render until the user scrolls: the first one may still show the previous content (e.g. the search).
+   * A folder of sub folders only has no media, but the folders above the grid can scroll the page: no media is no reason
+   * to stay at the top.
    */
   private restoreScroll(): void {
-    if (!this.mediaGroups()?.length || this.scrollRestoration.restoreTarget() === null) {
+    if (this.scrollRestoration.restoreTarget() === null) {
       return;
     }
     afterNextRender(() => {
@@ -545,7 +547,7 @@ export class GalleryGridComponent
       if (y === null || this.destroyed) {
         return;
       }
-      this.scrollToRestoreTarget(y, 20);
+      this.scrollToRestoreTarget(y, 90);
     }, {injector: this.injector});
   }
 
