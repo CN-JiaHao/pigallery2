@@ -1,8 +1,13 @@
 <a class="button btn btn-secondary"
-  [routerLink]="['/gallery', directoryPath()]"
+  [routerLink]="selection.active() ? null : ['/gallery', directoryPath()]"
   [queryParams]="queryService.params()"
+  (contextmenu)="onContextMenu($event)"
+  (pointerdown)="onPointerDown($event)"
+  (pointerup)="onPointerUp()"
+  (pointercancel)="onPointerUp()"
+  (click)="onTileClick($event)"
+  [class.picked]="isSelected()"
   style="display: inline-block;">
-
 
   <div class="photo-container rounded overflow-hidden"
     [style.width.px]="size()"
@@ -15,6 +20,14 @@
     @if (!thumbnail || !thumbnail.Available) {
       <app-icon class="no-image" />
     }
+
+    @if (selection.active() && canSelect()) {
+      <span class="selection-check">
+        @if (isSelected()) {
+          <ng-icon name="ionCheckmarkOutline" />
+        }
+      </span>
+    }
   </div>
   <!--Info box -->
   <div class="info rounded-bottom">
@@ -22,4 +35,3 @@
 
   </div>
 </a>
-

@@ -10,6 +10,7 @@ import {SearchQueryTypes} from '../../../../../../common/entities/SearchQueryDTO
 import {AuthenticationService} from '../../../../model/network/authentication.service';
 import {ExtensionService} from '../../../../model/extension.service';
 import {MediaButtonModalService} from './media-button-modal/media-button-modal.service';
+import {GallerySelectionService, ISelectionItem} from '../../selection.service';
 
 import {GalleryPhotoLoadingComponent} from './loading/loading.photo.grid.gallery.component';
 import {NgIconComponent} from '@ng-icons/core';
@@ -45,6 +46,7 @@ export class GalleryPhotoComponent implements IRenderable, OnInit, OnDestroy {
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private queryService = inject(QueryService);
   private scrollRestoration = inject(ScrollRestorationService);
+  selection = inject(GallerySelectionService);
 
   readonly gridMedia = input.required<GridMedia>();
   // the grid rendered this photo already (e.g. it was scrolled out and back): it shows up at once, without fading in again
@@ -64,6 +66,24 @@ export class GalleryPhotoComponent implements IRenderable, OnInit, OnDestroy {
   // only a photo shown the first time fades in: browser back and forward or a scroll back show the same photos again at once
   fadeIn = true;
   public mediaButtons: IClientMediaButtonConfigWithBaseApiPath[] = [];
+
+  // a long press (or a right click) already picked this tile: the click that follows must not open it
+  private longPressed = false;
+  private cancelLongPress: (() => void) | null = null;
+
+  /** The path the server expects: relative to the image folder, without a leading slash. */
+  readonly selectionItem = computed((): ISelectionItem => {
+    const media = this.gridMedia().media;
+    return {
+      kind: 'media',
+      path: Utils.concatUrls(media.directory.path, media.directory.name, media.name).replace(/^\/+/, '')
+    };
+  });
+
+  readonly isSelected = computed((): boolean => this.selection.isSelected('media', this.selectionItem().path));
+
+  /** Only an admin may delete: the gestures stay inert for everybody else. */
+  readonly canSelect = computed((): boolean => this.authService.isAdmin());
 
   // the query params of the link to this media in the lightbox
   readonly lightboxLink = computed(() => this.queryService.getLightboxLink(this.gridMedia().media));
@@ -237,6 +257,7 @@ export class GalleryPhotoComponent implements IRenderable, OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelLongPress?.();
     this.thumbnail.destroy();
 
     if (this.animationTimer != null) {
@@ -296,6 +317,50 @@ export class GalleryPhotoComponent implements IRenderable, OnInit, OnDestroy {
     } else {
       this.modalService.executeButtonAction(button, this.gridMedia());
     }
+  }
+
+  /** A mouse: the right button picks the photo, like a long press on a phone. */
+  onContextMenu(event: Event): void {
+    if (!this.canSelect()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.longPressed = true;
+    this.selection.pick(this.selectionItem());
+  }
+
+  onPointerDown(event: PointerEvent): void {
+    // the right button is handled by onContextMenu()
+    if (event.button !== 0 || !this.canSelect()) {
+      return;
+    }
+    this.longPressed = false;
+    this.cancelLongPress = GallerySelectionService.startLongPress((): void => {
+      this.longPressed = true;
+      this.selection.pick(this.selectionItem());
+    });
+  }
+
+  onPointerUp(): void {
+    this.cancelLongPress?.();
+    this.cancelLongPress = null;
+  }
+
+  /** In the selection mode a click picks the photo instead of opening the lightbox. */
+  onTileClick(event: Event): void {
+    if (this.longPressed) {
+      this.longPressed = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!this.selection.active()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.selection.toggle(this.selectionItem());
   }
 
   // the position of the tile in the page; also while its thumbnail is loading (no <img> yet)

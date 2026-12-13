@@ -1,5 +1,5 @@
 import {AuthenticationMWs} from '../middlewares/user/AuthenticationMWs';
-import {Express} from 'express';
+import {Express, json} from 'express';
 import {GalleryMWs} from '../middlewares/GalleryMWs';
 import {RenderingMWs} from '../middlewares/RenderingMWs';
 import {ThumbnailGeneratorMWs} from '../middlewares/thumbnail/ThumbnailGeneratorMWs';
@@ -25,6 +25,7 @@ export class GalleryRouter {
     this.addRandom(app);
     this.addDirectoryList(app);
     this.addDirectoryZip(app);
+    this.addBulkDelete(app);
 
     this.addSearch(app);
     this.addAutoComplete(app);
@@ -74,6 +75,23 @@ export class GalleryRouter {
       GalleryMWs.parseSearchQuery,
       ServerTimingMWs.addServerTiming,
       GalleryMWs.zipDirectory
+    );
+  }
+
+  /**
+   * Moves the selected media and folders to the recycle bin. Admin only: it changes the files on the disk.
+   */
+  protected static addBulkDelete(app: Express): void {
+    app.post(
+      Config.Server.apiPath + '/gallery/bulk-delete',
+      json({limit: '1mb'}),
+      AuthenticationMWs.authenticate,
+      AuthenticationMWs.authorise(UserRoles.Admin),
+
+      // specific part
+      GalleryMWs.bulkDelete,
+      ServerTimingMWs.addServerTiming,
+      RenderingMWs.renderResult
     );
   }
 

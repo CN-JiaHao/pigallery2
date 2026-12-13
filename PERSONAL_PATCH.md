@@ -1,0 +1,40 @@
+# 个人改动（相对于 3.8.0 官方源码）
+
+这个分支在原版 PiGallery 2 3.8.0 上加了一个功能：**在画廊里直接删除文件夹和照片（多选）**。
+官方 4.0 的 `UIActionTarget` 目前只有 `'media'`（注释写着 "Later releases add more"），
+扩展接口没有任何目录级能力，所以这只能改源码。
+
+升级上游时，按下面的清单 merge 即可，除此之外没有改动原生行为。
+
+## 改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `src/backend/middlewares/GalleryMWs.ts` | 新增 `bulkDelete` 中间件 + 3 个私有辅助方法（路径规范化、同名避让、跨挂载点移动） |
+| `src/backend/routes/GalleryRouter.ts` | 新增 `POST <apiPath>/gallery/bulk-delete`，仅 Admin，挂 `express.json()` |
+| `src/frontend/app/ui/gallery/selection.service.ts` | **新文件**，全局选择态 + 调删除接口 |
+| `src/frontend/app/ui/gallery/directories/directory/directory.gallery.component.{ts,html,css}` | 目录瓦片：右键/长按唤出、勾选态、选择模式下不跳转 |
+| `src/frontend/app/ui/gallery/grid/photo/photo.grid.gallery.component.{ts,html,css}` | 照片瓦片：同上，选择模式下不打开灯箱 |
+| `src/frontend/app/ui/gallery/gallery.component.{ts,html,css}` | 底部操作条（已选 n 项 / 删除 / 取消）+ 删除确认与刷新 |
+| `Dockerfile.personal` | **新文件**，从源码构建镜像（node 26 + 系统 libvips，保留 HEIC 支持） |
+| `.github/workflows/personal-image.yml` | **新文件**，推 `personal` 分支即构建并推 ghcr.io |
+
+## 行为
+
+- **电脑**：在文件夹或照片上点右键 → 该项被选中，底部出现操作条；再点其他瓦片可继续勾选。
+- **手机**：长按 480ms，同上。选择模式下单击瓦片 = 勾选/取消。
+- **删除**：整目录一起移走（一次 rename，几 GB 也是瞬间），照片保持相对路径。
+- 目标目录：`<Media.tempFolder 的兄弟目录>/trash/<yyyy-mm-dd>/<相对路径>`
+  （容器内即 `/app/data/trash`，Docker 里映射到 NAS 的 `W Work/.pg2-trash`）。
+  它在图片目录**之外**，索引器永远扫不到，不需要动 `Indexing.excludeFolderList`。
+- 同一天重复删同名 → 自动加 ` (1)`、` (2)`。
+- 路径穿越（`..`）、空路径、不存在的路径 → 逐条拒绝并在响应里返回原因。
+- 只有 Admin 角色能看到和触发。
+
+## 注意
+
+- 删除后调用 `ObjectManagers.onDataChange(null)`，前端 `reloadCurrentContent()`。
+- `Dockerfile.personal` 保留 `SHARP_FORCE_GLOBAL_LIBVIPS=1` + 系统 `libvips42`，
+  否则 iPhone 的 HEIC 照片会打不开。
+- 回收站的浏览/还原/清空仍由扩展 `delete-media` 提供（`/pgapi/extension/delete-media/trash`），
+  它读的正是同一个 `trash` 目录。

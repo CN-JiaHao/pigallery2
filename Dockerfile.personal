@@ -1,0 +1,64 @@
+# Personal build of PiGallery 2: the 3.8.0 source plus the bulk delete of folders and photos
+# (a long press on a phone, a right click with a mouse, then the picked tiles go to the recycle bin).
+#
+# It mirrors the runtime of the official debian-trixie image (node 26, system libvips so HEIC works,
+# ffmpeg), but the app is built from this repository instead of a release zip.
+#
+#   docker build -f Dockerfile.personal -t pigallery2:personal .
+
+#-----------------BUILDER-----------------
+FROM node:26-trixie AS builder
+
+# sharp is built against the system libvips, so HEIC/HEIF photos keep working (see the official Dockerfile)
+ENV SHARP_FORCE_GLOBAL_LIBVIPS=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      curl python3 git build-essential pkg-config libvips-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+# the dependencies first: a change in the source does not reinstall them
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+# rebuild sharp against the system libvips installed above
+RUN npm install node-addon-api@8.9.2 node-gyp@13.1.0 \
+    && npm rebuild sharp
+
+RUN npm prune --omit=dev \
+    && npm cache clean --force \
+    && mkdir -p /app/data/config /app/data/db /app/data/images /app/data/tmp
+
+#-----------------MAIN--------------------
+FROM node:26-trixie-slim AS main
+WORKDIR /app
+ENV NODE_ENV=production \
+    # overrides only the default value of the settings (the actual value can be overwritten through config.json)
+    default-Database-dbFolder=/app/data/db \
+    default-Media-folder=/app/data/images \
+    default-Media-tempFolder=/app/data/tmp \
+    default-Extensions-folder=/app/data/config/extensions \
+    # flagging dockerized environment
+    PI_DOCKER=true
+
+EXPOSE 80
+ARG TARGETARCH
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates wget ffmpeg libvips42 \
+    && if [ "$TARGETARCH" = "amd64" ]; then \
+        echo "Building for amd64, adding intel-media-va-driver" && \
+        apt-get install -y --no-install-recommends intel-media-va-driver; \
+    fi \
+    && apt-get clean -q -y \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app /app
+
+HEALTHCHECK --interval=40s --timeout=30s --retries=3 --start-period=60s \
+  CMD ["sh", "-c", "wget --quiet --tries=1 --no-check-certificate --spider http://127.0.0.1:80/heartbeat || exit 1"]
+
+# Exec form entrypoint is needed, otherwise (using shell form) ENV variables are not properly passed down to the app
+ENTRYPOINT ["node", "--expose-gc", "./src/backend/index", "--config-path=/app/data/config/config.json"]

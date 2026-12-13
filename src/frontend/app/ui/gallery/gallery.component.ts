@@ -40,6 +40,7 @@ import {SpinnerComponent} from '../utils/spinner/spinner.component';
 import {LightboxService} from './lightbox/lightbox.service';
 import {EmptyStateComponent} from '../utils/empty-state/empty-state.component';
 import {SearchQueryParserService} from './search/search-query-parser.service';
+import {GallerySelectionService} from './selection.service';
 
 @Component({
   selector: 'app-gallery',
@@ -89,6 +90,7 @@ export class GalleryComponent implements OnInit, OnDestroy {
   uploaderService = inject(UploaderService);
   private searchQueryParser = inject(SearchQueryParserService);
   private lightboxService = inject(LightboxService);
+  selection = inject(GallerySelectionService);
 
   readonly grid = viewChild(GalleryGridComponent);
 
@@ -237,6 +239,32 @@ export class GalleryComponent implements OnInit, OnDestroy {
 
   retry(): void {
     this.contentLoader.reloadCurrentContent().catch(console.error);
+  }
+
+  /**
+   * Moves the picked folders and photos to the recycle bin of the server, then reloads the directory.
+   * A folder goes as a whole, so a whole sub-album can be removed at once.
+   */
+  async deleteSelection(): Promise<void> {
+    const count = this.selection.count();
+    if (count === 0 || this.selection.busy()) {
+      return;
+    }
+    if (!window.confirm(`将选中的 ${count} 项移到回收站？\n\n文件夹会整体移走，随时可以还原。`)) {
+      return;
+    }
+    try {
+      const result = await this.selection.deleteSelected();
+      if (result.failed.length > 0) {
+        window.alert(
+          `有 ${result.failed.length} 项没有删掉：\n\n` +
+          result.failed.slice(0, 5).map(f => `${f.path}：${f.reason}`).join('\n')
+        );
+      }
+      await this.contentLoader.reloadCurrentContent();
+    } catch (e) {
+      window.alert('删除失败：' + String(e));
+    }
   }
 
   /**

@@ -525,4 +525,122 @@ export class GalleryMWs {
       );
     }
   }
+
+  /**
+   * The recycle bin of the gallery. It is a sibling of the image folder (not inside it),
+   * so the indexer never scans it and nothing has to be excluded there.
+   */
+  private static get trashFolder(): string {
+    return path.join(path.dirname(ProjectPath.TempFolder), 'trash');
+  }
+
+  /**
+   * Moves the selected media and folders to the recycle bin, keeping their relative path
+   * (`<trash>/<yyyy-mm-dd>/<relative path>`), so a deleted entry can be moved back by hand.
+   * Nothing is removed for real, and a folder is moved as a whole (one rename, not file by file).
+   */
+  public static async bulkDelete(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const body = (req.body ?? {}) as { items?: { path?: unknown }[] };
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (items.length === 0) {
+        return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'No item to delete'));
+      }
+
+      const dayFolder = new Date().toISOString().slice(0, 10);
+      const moved: { path: string, to: string }[] = [];
+      const failed: { path: string, reason: string }[] = [];
+
+      for (const item of items) {
+        const relativePath = GalleryMWs.normalizeDeletePath(item?.path);
+        if (!relativePath) {
+          failed.push({path: String(item?.path ?? ''), reason: 'Invalid path'});
+          continue;
+        }
+        // stays inside the image folder, even for a crafted path ('../')
+        const source = ProjectPath.resolveInImageFolder(relativePath);
+        if (!source || source === path.resolve(ProjectPath.ImageFolder)) {
+          failed.push({path: relativePath, reason: 'Path is outside the image folder'});
+          continue;
+        }
+        try {
+          const stat = await fsp.lstat(source);
+          if (!stat.isDirectory() && !stat.isFile()) {
+            failed.push({path: relativePath, reason: 'Not a file or a folder'});
+            continue;
+          }
+          const target = await GalleryMWs.freeTargetPath(
+            path.join(GalleryMWs.trashFolder, dayFolder, relativePath));
+          await fsp.mkdir(path.dirname(target), {recursive: true});
+          await GalleryMWs.moveToTrash(source, target);
+          moved.push({path: relativePath, to: path.relative(GalleryMWs.trashFolder, target)});
+        } catch (e) {
+          failed.push({path: relativePath, reason: (e as Error).message});
+        }
+      }
+
+      if (moved.length > 0) {
+        // the deleted entries are gone from the disk: the gallery has to recalculate
+        await ObjectManagers.getInstance().onDataChange(null);
+      }
+      req.resultPipe = {moved, failed};
+      return next();
+    } catch (e) {
+      return next(
+        new ErrorDTO(
+          ErrorCodes.GENERAL_ERROR,
+          'Can\'t delete the selected items: ' + String(e)
+        )
+      );
+    }
+  }
+
+  /** A path from the request as a relative path with '/' separators, or null if it can't be used. */
+  private static normalizeDeletePath(raw: unknown): string | null {
+    if (typeof raw !== 'string') {
+      return null;
+    }
+    const normalized = raw.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+    if (normalized === '' || normalized.split('/').includes('..')) {
+      return null;
+    }
+    return normalized;
+  }
+
+  /** The same path, with ' (1)', ' (2)'... before the extension when something is already there. */
+  private static async freeTargetPath(target: string): Promise<string> {
+    const ext = path.extname(target);
+    const base = target.slice(0, target.length - ext.length);
+    let candidate = target;
+    for (let i = 1; ; ++i) {
+      try {
+        await fsp.access(candidate);
+        candidate = `${base} (${i})${ext}`;
+      } catch {
+        return candidate;
+      }
+    }
+  }
+
+  /**
+   * Renames within the same file system (instant, even for a folder of many GB).
+   * The image folder and the trash are separate mounts in Docker, so a rename can fail with
+   * EXDEV: then it is copied and the source removed.
+   */
+  private static async moveToTrash(source: string, target: string): Promise<void> {
+    try {
+      await fsp.rename(source, target);
+      return;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EXDEV') {
+        throw e;
+      }
+    }
+    await fsp.cp(source, target, {recursive: true, preserveTimestamps: true});
+    await fsp.rm(source, {recursive: true, force: true});
+  }
 }

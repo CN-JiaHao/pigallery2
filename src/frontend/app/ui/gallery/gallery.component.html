@@ -105,5 +105,16 @@
   }
 </app-frame>
 
+@if (selection.active()) {
+  <div class="selection-bar">
+    <span class="selection-count">已选 <b>{{ selection.count() }}</b> 项</span>
+    <button type="button" class="btn btn-danger btn-sm"
+      [disabled]="selection.busy() || selection.count() === 0"
+      (click)="deleteSelection()">删除</button>
+    <button type="button" class="btn btn-outline-light btn-sm"
+      (click)="selection.stop()">取消</button>
+  </div>
+}
+
 <!-- Media button modal (gallery-wide) -->
 <app-media-button-modal />

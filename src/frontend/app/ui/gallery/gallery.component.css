@@ -52,3 +52,26 @@ app-gallery-map, .gallery-map-placeholder {
   position: fixed;
   inset: 0;
 }
+
+/* the bar of the selection mode: how many tiles are picked and what to do with them */
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background-color: rgba(20, 20, 20, 0.92);
+  color: #fff;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.selection-bar .selection-count {
+  font-size: 14px;
+  white-space: nowrap;
+}
+

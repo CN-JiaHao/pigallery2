@@ -1,10 +1,16 @@
 <div #photoContainer class="photo-container rounded"
+  [class.picked]="isSelected()"
   (mouseenter)="mouseOver()" (mouseleave)="mouseOut()"
-  (focusin)="mouseOver()" (focusout)="mouseOut()">
+  (focusin)="mouseOver()" (focusout)="mouseOut()"
+  (contextmenu)="onContextMenu($event)"
+  (pointerdown)="onPointerDown($event)"
+  (pointerup)="onPointerUp()"
+  (pointercancel)="onPointerUp()"
+  (click)="onTileClick($event)">
 
 
   <!-- a link to the lightbox: Tab reaches the photo and Enter opens it, also in a new tab -->
-  <a class="photo-link" [routerLink]="[]" [queryParams]="lightboxLink().queryParams" [state]="lightboxLink().state">
+  <a class="photo-link" [routerLink]="selection.active() ? null : []" [queryParams]="lightboxLink().queryParams" [state]="lightboxLink().state">
     @if (thumbnail.Available) {
       <img alt="{{gridMedia().media.name}}" #img [src]="thumbnail.Src"
         (load)="loaded=true"
@@ -32,6 +38,14 @@
     <div class="live-photo-indicator">
       LIVE
     </div>
+  }
+
+  @if (selection.active() && canSelect()) {
+    <span class="selection-check">
+      @if (isSelected()) {
+        <ng-icon name="ionCheckmarkOutline" />
+      }
+    </span>
   }
 
   <!-- Media buttons -->
