@@ -76,7 +76,8 @@ export class GalleryPhotoComponent implements IRenderable, OnInit, OnDestroy {
     const media = this.gridMedia().media;
     return {
       kind: 'media',
-      path: Utils.concatUrls(media.directory.path, media.directory.name, media.name).replace(/^\/+/, '')
+      // the server reads a relative path: no leading and no trailing separator
+      path: Utils.concatUrls(media.directory.path, media.directory.name, media.name).replace(/^\/+|\/+$/g, '')
     };
   });
 

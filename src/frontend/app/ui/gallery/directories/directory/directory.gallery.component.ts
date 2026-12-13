@@ -46,7 +46,8 @@ export class GalleryDirectoryComponent implements OnInit, OnDestroy {
   /** The path the server expects: relative to the image folder, without a leading slash. */
   public readonly selectionItem = computed((): ISelectionItem => ({
     kind: 'directory',
-    path: this.directoryPath().replace(/^\/+/, '')
+    // the server reads a relative path: no leading and no trailing separator
+    path: this.directoryPath().replace(/^\/+|\/+$/g, '')
   }));
 
   public readonly isSelected = computed((): boolean =>

@@ -2,12 +2,20 @@ import {Component, computed, inject, signal} from '@angular/core';
 import {NgIconComponent} from '@ng-icons/core';
 import {ContentWrapperUtils, PackedContentWrapperWithError} from '../../../../../common/entities/ContentWrapper';
 import {SubDirectoryDTO} from '../../../../../common/entities/DirectoryDTO';
+import {Utils} from '../../../../../common/Utils';
 import {NetworkService} from '../../../model/network/network.service';
 import {ContentLoaderService} from '../contentLoader.service';
 import {GallerySelectionService} from '../selection.service';
 
 interface Crumb {
   name: string;
+  path: string;
+}
+
+/** a folder of the dialog: the full path is `path` of the DTO (its parent) plus its name */
+interface DirEntry {
+  name: string;
+  /** relative to the image folder, e.g. 'COS Photo/2024' */
   path: string;
 }
 
@@ -44,7 +52,7 @@ export class GalleryMoveToComponent {
   readonly opened = signal(false);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly directories = signal<SubDirectoryDTO[]>([]);
+  readonly directories = signal<DirEntry[]>([]);
   /** the open folder, relative to the image folder ('' is its root) */
   readonly current = signal('');
   readonly crumbs = signal<Crumb[]>([]);
@@ -81,7 +89,10 @@ export class GalleryMoveToComponent {
       );
       const content = packed ? ContentWrapperUtils.unpack(packed) : null;
       this.directories.set((content?.directory?.directories ?? [])
-        .slice()
+        .map(directory => ({
+          name: directory.name,
+          path: GalleryMoveToComponent.pathOf(directory)
+        }))
         .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')));
       this.current.set(directory);
       this.crumbs.set(GalleryMoveToComponent.crumbsOf(directory));
@@ -113,6 +124,15 @@ export class GalleryMoveToComponent {
     } catch (e) {
       this.error.set('移动失败：' + errorText(e));
     }
+  }
+
+  /**
+   * The full path of a sub folder: the DTO carries the path of its PARENT (the image folder itself is './'),
+   * the folder name is a separate field, so they have to be joined.
+   */
+  private static pathOf(directory: SubDirectoryDTO): string {
+    return Utils.concatUrls(directory.path, directory.name)
+      .replace(/^\/+|\/+$/g, '');
   }
 
   private static crumbsOf(directory: string): Crumb[] {
