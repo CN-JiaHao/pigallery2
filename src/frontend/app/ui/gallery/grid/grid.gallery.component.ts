@@ -222,6 +222,9 @@ export class GalleryGridComponent
       if (path !== this.shownTilesPath) {
         this.shownTilesPath = path;
         this.shownTiles.clear();
+        // a folder that is in the cache keeps its content object, so no input changes: the tiles are rendered again here,
+        // and that is when a browser back can scroll to the saved position
+        this.restoreScroll();
       }
     });
     // the lines are as high as they are rendered: a header, an inline blog or a cut directory path can differ from the estimate
