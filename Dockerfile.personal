@@ -42,12 +42,14 @@ ENV NODE_ENV=production \
     default-Media-tempFolder=/app/data/tmp \
     default-Extensions-folder=/app/data/config/extensions \
     # flagging dockerized environment
-    PI_DOCKER=true
+    PI_DOCKER=true \
+    # the gallery logs, the job schedules and the recycle bin folders use this time zone
+    TZ=Asia/Shanghai
 
 EXPOSE 80
 ARG TARGETARCH
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates wget ffmpeg libvips42 \
+    && apt-get install -y --no-install-recommends ca-certificates wget ffmpeg libvips42 tzdata \
     && if [ "$TARGETARCH" = "amd64" ]; then \
         echo "Building for amd64, adding intel-media-va-driver" && \
         apt-get install -y --no-install-recommends intel-media-va-driver; \
