@@ -542,16 +542,33 @@ export class GalleryGridComponent
       if (y === null || this.destroyed) {
         return;
       }
-      // y is in the whole grid (see ScrollRestorationService.setScrollOffset()): a huge grid shows that part first
-      const layout = this.layout();
-      const gridY = y - this.getGridTop();
-      if (layout && gridY > 0 && this.scroller.isWindowed()) {
-        const line = layout.lineAt(gridY);
-        this.scrollToLineAfterRender(layout, line, gridY - layout.top(line));
-        return;
-      }
-      this.scroller.scrollTo(y);
+      this.scrollToRestoreTarget(y, 20);
     }, {injector: this.injector});
+  }
+
+  /**
+   * Scrolls to the saved position, and goes on trying for a few frames: the page is still short while the lines above
+   * the screen render and get measured, so the first scroll can stop far above the saved position.
+   * Stops when the position is reached, the user scrolls, taps or types, or the grid is removed.
+   */
+  private scrollToRestoreTarget(y: number, triesLeft: number): void {
+    if (this.destroyed || this.scrollRestoration.restoreTarget() === null) {
+      return;
+    }
+    // y is in the whole grid (see ScrollRestorationService.setScrollOffset()): a huge grid shows that part first
+    const layout = this.layout();
+    const gridY = y - this.getGridTop();
+    if (layout && gridY > 0 && this.scroller.isWindowed()) {
+      const line = layout.lineAt(gridY);
+      this.scrollToLineAfterRender(layout, line, gridY - layout.top(line));
+    } else {
+      this.scroller.scrollTo(y);
+    }
+    // the screen is where it should be (in the grid): no more scrolls, even if the page grew under it
+    if (triesLeft <= 0 || Math.abs(this.scroller.screenTop() - gridY) <= 2) {
+      return;
+    }
+    window.requestAnimationFrame(() => this.scrollToRestoreTarget(y, triesLeft - 1));
   }
 
   private updateContainerDimensions(): void {

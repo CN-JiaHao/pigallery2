@@ -17,6 +17,8 @@
 | `src/frontend/app/ui/gallery/directories/directory/directory.gallery.component.{ts,html,css}` | 目录瓦片：右键/长按唤出、勾选态、选择模式下不跳转 |
 | `src/frontend/app/ui/gallery/grid/photo/photo.grid.gallery.component.{ts,html,css}` | 照片瓦片：同上，选择模式下不打开灯箱 |
 | `src/frontend/app/ui/gallery/gallery.component.{ts,html,css}` | 底部操作条（已选 n 项 / 移动到… / 删除 / 取消）+ 删除确认与刷新 |
+| `src/frontend/app/model/scroll-restoration.service.ts` | 修上游 3.8.0 的后退滚动恢复：目标位置在 `NavigationStart` 就设定（缓存页面在 `NavigationEnd` 前就渲染完），并按路径兜底记位置 |
+| `src/frontend/app/ui/gallery/grid/grid.gallery.component.ts` | 同上，恢复时若页面还不够高（行还没渲染量好），接下来的几帧继续滚到目标位置 |
 | `Dockerfile.personal` | **新文件**，从源码构建镜像（node 26 + 系统 libvips，保留 HEIC 支持） |
 | `.github/workflows/personal-image.yml` | **新文件**，推 `personal` 分支即构建并推 ghcr.io |
 
