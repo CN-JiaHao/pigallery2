@@ -551,7 +551,9 @@ export class GalleryMWs {
         return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'No item to delete'));
       }
 
-      const dayFolder = new Date().toISOString().slice(0, 10);
+      // local date, the same one the recycle bin page of the delete-media extension groups by
+      const now = new Date();
+      const dayFolder = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const moved: { path: string, to: string }[] = [];
       const failed: { path: string, reason: string }[] = [];
 
