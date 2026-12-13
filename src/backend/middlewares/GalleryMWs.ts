@@ -558,7 +558,7 @@ export class GalleryMWs {
       const failed: { path: string, reason: string }[] = [];
 
       for (const item of items) {
-        const relativePath = GalleryMWs.normalizeDeletePath(item?.path);
+        const relativePath = GalleryMWs.normalizeRelativePath(item?.path);
         if (!relativePath) {
           failed.push({path: String(item?.path ?? ''), reason: 'Invalid path'});
           continue;
@@ -578,7 +578,7 @@ export class GalleryMWs {
           const target = await GalleryMWs.freeTargetPath(
             path.join(GalleryMWs.trashFolder, dayFolder, relativePath));
           await fsp.mkdir(path.dirname(target), {recursive: true});
-          await GalleryMWs.moveToTrash(source, target);
+          await GalleryMWs.moveEntry(source, target);
           moved.push({path: relativePath, to: path.relative(GalleryMWs.trashFolder, target)});
         } catch (e) {
           failed.push({path: relativePath, reason: (e as Error).message});
@@ -601,16 +601,107 @@ export class GalleryMWs {
     }
   }
 
-  /** A path from the request as a relative path with '/' separators, or null if it can't be used. */
-  private static normalizeDeletePath(raw: unknown): string | null {
+  /**
+   * Moves the selected folders and media into another folder of the image folder.
+   * A folder is moved as a whole (one rename), so its old path disappears: it is a cut, not a copy.
+   */
+  public static async bulkMove(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const body = (req.body ?? {}) as { items?: { path?: unknown }[], targetDir?: unknown };
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (items.length === 0) {
+        return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'No item to move'));
+      }
+
+      const imageRoot = path.resolve(ProjectPath.ImageFolder);
+      const targetDirRel = GalleryMWs.normalizeRelativePath(body.targetDir ?? '');
+      if (targetDirRel === null) {
+        return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'Invalid target folder'));
+      }
+      // an empty target is the image folder itself
+      const targetFolder = targetDirRel === '' ? imageRoot : ProjectPath.resolveInImageFolder(targetDirRel);
+      if (!targetFolder) {
+        return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'The target folder is outside the image folder'));
+      }
+      try {
+        if (!(await fsp.stat(targetFolder)).isDirectory()) {
+          return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'The target is not a folder'));
+        }
+      } catch {
+        return next(new ErrorDTO(ErrorCodes.INPUT_ERROR, 'The target folder does not exist'));
+      }
+
+      const moved: { path: string, to: string }[] = [];
+      const failed: { path: string, reason: string }[] = [];
+
+      for (const item of items) {
+        const relativePath = GalleryMWs.normalizeRelativePath(item?.path);
+        if (!relativePath) {
+          failed.push({path: String(item?.path ?? ''), reason: 'Invalid path'});
+          continue;
+        }
+        // stays inside the image folder, even for a crafted path ('../')
+        const source = ProjectPath.resolveInImageFolder(relativePath);
+        if (!source || source === imageRoot) {
+          failed.push({path: relativePath, reason: 'Path is outside the image folder'});
+          continue;
+        }
+        // a folder can't be moved into itself or into one of its own sub folders
+        if (targetFolder === source || targetFolder.startsWith(source + path.sep)) {
+          failed.push({path: relativePath, reason: 'Can\'t move a folder into itself'});
+          continue;
+        }
+        if (path.dirname(source) === targetFolder) {
+          failed.push({path: relativePath, reason: 'Already in this folder'});
+          continue;
+        }
+        try {
+          const stat = await fsp.lstat(source);
+          if (!stat.isDirectory() && !stat.isFile()) {
+            failed.push({path: relativePath, reason: 'Not a file or a folder'});
+            continue;
+          }
+          const target = await GalleryMWs.freeTargetPath(path.join(targetFolder, path.basename(source)));
+          await GalleryMWs.moveEntry(source, target);
+          moved.push({path: relativePath, to: path.relative(imageRoot, target)});
+        } catch (e) {
+          failed.push({path: relativePath, reason: (e as Error).message});
+        }
+      }
+
+      if (moved.length > 0) {
+        // both the source and the target folder changed on the disk: the gallery has to recalculate
+        await ObjectManagers.getInstance().onDataChange(null);
+      }
+      req.resultPipe = {moved, failed};
+      return next();
+    } catch (e) {
+      return next(
+        new ErrorDTO(
+          ErrorCodes.GENERAL_ERROR,
+          'Can\'t move the selected items: ' + String(e)
+        )
+      );
+    }
+  }
+
+  /**
+   * A path from the request as a relative path with '/' separators, or null if it can't be used.
+   * Returns an empty string for the image folder itself.
+   */
+  private static normalizeRelativePath(raw: unknown): string | null {
     if (typeof raw !== 'string') {
       return null;
     }
-    const normalized = raw.replace(/\\/g, '/').replace(/^\/+/, '').trim();
-    if (normalized === '' || normalized.split('/').includes('..')) {
+    const normalized = raw.replace(/\\/g, '/').replace(/^\/+/, '').trim().replace(/\/+$/, '');
+    if (normalized.split('/').includes('..')) {
       return null;
     }
-    return normalized;
+    return normalized === '.' ? '' : normalized;
   }
 
   /** The same path, with ' (1)', ' (2)'... before the extension when something is already there. */
@@ -630,10 +721,10 @@ export class GalleryMWs {
 
   /**
    * Renames within the same file system (instant, even for a folder of many GB).
-   * The image folder and the trash are separate mounts in Docker, so a rename can fail with
+   * The image folder and the trash are separate mounts in Docker, so a rename to the trash can fail with
    * EXDEV: then it is copied and the source removed.
    */
-  private static async moveToTrash(source: string, target: string): Promise<void> {
+  private static async moveEntry(source: string, target: string): Promise<void> {
     try {
       await fsp.rename(source, target);
       return;

@@ -1,0 +1,57 @@
+@if (opened()) {
+  <div class="move-overlay" (click)="close()">
+    <div class="move-panel" role="dialog" aria-modal="true" aria-label="移动到" (click)="$event.stopPropagation()">
+      <div class="move-head">
+        <span class="move-title">移动到…</span>
+        <button type="button" class="move-close" (click)="close()" aria-label="关闭">
+          <ng-icon name="ionCloseOutline" />
+        </button>
+      </div>
+
+      <div class="move-crumbs">
+        <button type="button" class="crumb" (click)="load('')">图片</button>
+        @for (crumb of crumbs(); track crumb.path) {
+          <ng-icon class="crumb-sep" name="ionChevronForwardOutline" />
+          <button type="button" class="crumb" (click)="load(crumb.path)">{{ crumb.name }}</button>
+        }
+      </div>
+
+      <div class="move-list">
+        @if (loading()) {
+          <div class="move-note">载入中…</div>
+        } @else if (error()) {
+          <div class="move-note move-error">{{ error() }}</div>
+        } @else if (directories().length === 0) {
+          <div class="move-note">这里没有子文件夹，可以直接移进来</div>
+        } @else {
+          @for (directory of directories(); track directory.path) {
+            <button type="button" class="move-item" (click)="load(directory.path)">
+              <ng-icon class="move-icon" name="ionFolderOutline" />
+              <span class="move-name">{{ directory.name }}</span>
+              <ng-icon class="move-arrow" name="ionChevronForwardOutline" />
+            </button>
+          }
+        }
+      </div>
+
+      <div class="move-foot">
+        <span class="move-target">目标：{{ targetLabel() }}</span>
+        @if (targetBlocked()) {
+          <span class="move-warn">这个文件夹在选中项里面，不能作为目标</span>
+        }
+        <div class="move-actions">
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="close()">取消</button>
+          <button type="button" class="btn btn-primary btn-sm"
+            [disabled]="selection.busy() || selection.count() === 0 || targetBlocked()"
+            (click)="moveHere()">
+            @if (selection.busy()) {
+              移动中…
+            } @else {
+              移到这里（{{ selection.count() }} 项）
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

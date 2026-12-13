@@ -108,6 +108,9 @@
 @if (selection.active()) {
   <div class="selection-bar">
     <span class="selection-count">已选 <b>{{ selection.count() }}</b> 项</span>
+    <button type="button" class="btn btn-primary btn-sm"
+      [disabled]="selection.busy() || selection.count() === 0"
+      (click)="openMoveTo()">移动到…</button>
     <button type="button" class="btn btn-danger btn-sm"
       [disabled]="selection.busy() || selection.count() === 0"
       (click)="deleteSelection()">删除</button>
@@ -115,6 +118,8 @@
       (click)="selection.stop()">取消</button>
   </div>
 }
+
+<app-gallery-move-to />
 
 <!-- Media button modal (gallery-wide) -->
 <app-media-button-modal />

@@ -26,6 +26,7 @@ export class GalleryRouter {
     this.addDirectoryList(app);
     this.addDirectoryZip(app);
     this.addBulkDelete(app);
+    this.addBulkMove(app);
 
     this.addSearch(app);
     this.addAutoComplete(app);
@@ -90,6 +91,23 @@ export class GalleryRouter {
 
       // specific part
       GalleryMWs.bulkDelete,
+      ServerTimingMWs.addServerTiming,
+      RenderingMWs.renderResult
+    );
+  }
+
+  /**
+   * Moves the selected media and folders into another folder of the gallery. Admin only: it changes the files on the disk.
+   */
+  protected static addBulkMove(app: Express): void {
+    app.post(
+      Config.Server.apiPath + '/gallery/bulk-move',
+      json({limit: '1mb'}),
+      AuthenticationMWs.authenticate,
+      AuthenticationMWs.authorise(UserRoles.Admin),
+
+      // specific part
+      GalleryMWs.bulkMove,
       ServerTimingMWs.addServerTiming,
       RenderingMWs.renderResult
     );

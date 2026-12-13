@@ -41,6 +41,7 @@ import {LightboxService} from './lightbox/lightbox.service';
 import {EmptyStateComponent} from '../utils/empty-state/empty-state.component';
 import {SearchQueryParserService} from './search/search-query-parser.service';
 import {GallerySelectionService} from './selection.service';
+import {GalleryMoveToComponent} from './move-to/move-to.gallery.component';
 
 @Component({
   selector: 'app-gallery',
@@ -68,6 +69,7 @@ import {GallerySelectionService} from './selection.service';
     GPXFilesFilterPipe,
     PhotoFilterPipe,
     MediaButtonModalComponent,
+    GalleryMoveToComponent,
     UploaderComponent,
     EmptyStateComponent,
     NgIconComponent,
@@ -93,6 +95,7 @@ export class GalleryComponent implements OnInit, OnDestroy {
   selection = inject(GallerySelectionService);
 
   readonly grid = viewChild(GalleryGridComponent);
+  private readonly moveTo = viewChild(GalleryMoveToComponent);
 
   public readonly showSearchBar = signal(false);
   public readonly showShare = signal(false);
@@ -265,6 +268,16 @@ export class GalleryComponent implements OnInit, OnDestroy {
     } catch (e) {
       window.alert('删除失败：' + String(e));
     }
+  }
+
+  /**
+   * Opens the dialog that moves the picked folders and photos into another folder of the gallery.
+   */
+  openMoveTo(): void {
+    if (this.selection.count() === 0 || this.selection.busy()) {
+      return;
+    }
+    this.moveTo()?.open();
   }
 
   /**

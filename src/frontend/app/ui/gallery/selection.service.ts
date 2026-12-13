@@ -87,15 +87,42 @@ export class GallerySelectionService {
     if (items.length === 0) {
       return {moved: [], failed: []};
     }
+    return this.postSelection('/gallery/bulk-delete', {items: items.map(i => ({path: i.path}))});
+  }
+
+  /**
+   * Moves the picked folders and media into another folder of the gallery. It is a cut, not a copy:
+   * the server renames them, so their old paths disappear.
+   * A picked folder that is inside another picked folder is left out: the parent takes it along.
+   */
+  async moveSelected(targetDir: string): Promise<ISelectionResult> {
+    const items = GallerySelectionService.topLevelItems(this.items());
+    if (items.length === 0) {
+      return {moved: [], failed: []};
+    }
+    return this.postSelection('/gallery/bulk-move', {
+      items: items.map(i => ({path: i.path})),
+      targetDir
+    });
+  }
+
+  /** The picked items, without the ones that a picked folder already contains. */
+  private static topLevelItems(items: ISelectionItem[]): ISelectionItem[] {
+    const folders = items.filter(i => i.kind === 'directory').map(i => i.path);
+    return items.filter(i => !folders.some(f => f !== i.path && i.path.startsWith(f + '/')));
+  }
+
+  /** Posts the picked items and leaves the selection mode when the server answered. */
+  private async postSelection(url: string, body: unknown): Promise<ISelectionResult> {
     this.busy.set(true);
     try {
       const response = await fetch(
-        Utils.concatUrls(Config.Server.apiPath, '/gallery/bulk-delete'),
+        Utils.concatUrls(Config.Server.apiPath, url),
         {
           method: 'POST',
           credentials: 'same-origin',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({items: items.map(i => ({path: i.path}))})
+          body: JSON.stringify(body)
         });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} ${response.statusText}`);
