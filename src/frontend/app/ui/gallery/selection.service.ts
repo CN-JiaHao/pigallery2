@@ -1,6 +1,6 @@
 import {computed, Injectable, signal} from '@angular/core';
-import {Utils} from '../../../common/Utils';
-import {Config} from '../../../common/config/public/Config';
+import {Utils} from '../../../../common/Utils';
+import {Config} from '../../../../common/config/public/Config';
 
 export type SelectionKind = 'directory' | 'media';
 
