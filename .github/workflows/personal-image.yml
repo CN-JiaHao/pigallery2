@@ -1,8 +1,12 @@
 name: personal image
 
-# Builds the personal PiGallery 2 image (3.8.0 + the bulk delete of folders and photos) and pushes it to
+# Builds the personal PiGallery 2 image (3.8.0 + the bulk delete / move of folders and photos) and pushes it to
 # ghcr.io/cn-jiahao/pigallery2, where the NAS pulls it from. Runs on every push to the 'personal' branch
 # and can be started by hand (Actions -> personal image -> Run workflow).
+#
+# Tags: '3.8.0-personal' and 'personal' move on every build, so they are what the NAS follows.
+# Every build also gets an immutable tag '3.8.0-personal-<yyyymmdd>-r<run number>': a build can always be
+# pulled again later, even after the moving tags have been overwritten.
 on:
   push:
     branches:
@@ -32,6 +36,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # the date is in UTC, the run number keeps two builds of the same day apart
+      - name: Compute the immutable tag
+        id: ver
+        run: echo "tag=$(date -u +%Y%m%d)-r${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -43,6 +52,7 @@ jobs:
           tags: |
             ghcr.io/cn-jiahao/pigallery2:3.8.0-personal
             ghcr.io/cn-jiahao/pigallery2:personal
+            ghcr.io/cn-jiahao/pigallery2:3.8.0-personal-${{ steps.ver.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -52,6 +62,7 @@ jobs:
             echo "### 镜像已推送"
             echo ""
             echo '```'
-            echo "ghcr.io/cn-jiahao/pigallery2:3.8.0-personal"
+            echo "ghcr.io/cn-jiahao/pigallery2:3.8.0-personal                      <- 浮动，NAS 跟这个"
+            echo "ghcr.io/cn-jiahao/pigallery2:3.8.0-personal-${{ steps.ver.outputs.tag }}   <- 不可变，可随时回滚"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
