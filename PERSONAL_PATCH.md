@@ -20,7 +20,7 @@
 | `src/frontend/app/model/scroll-restoration.service.ts` | 修上游 3.8.0 的后退滚动恢复：目标位置在 `NavigationStart` 就设定（缓存页面在 `NavigationEnd` 前就渲染完），并按路径兜底记位置 |
 | `src/frontend/app/ui/gallery/grid/grid.gallery.component.ts` | 同上，恢复时若页面还不够高（行还没渲染量好），接下来的几帧继续滚到目标位置 |
 | `Dockerfile.personal` | **新文件**，从源码构建镜像（node 26 + 系统 libvips，保留 HEIC 支持） |
-| `.github/workflows/personal-image.yml` | **新文件**，推 `personal` 分支即构建并推 ghcr.io |
+| `.github/workflows/personal-image.yml` | **新文件**，推 `personal` 分支即构建并推 ghcr.io。除浮动的 `3.8.0-personal` / `personal` 外，每次构建另推一个不可变标签 `3.8.0-personal-<yyyymmdd>-r<运行号>`，任何一版都能事后精确拉回 |
 
 ## 行为
 
